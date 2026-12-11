@@ -1,5 +1,17 @@
 # PROGRESS
 
+## 2026-12-11 — Sberbank account, Russia-only
+
+- New bank option **Sberbank** (acct 40000356000000109100, IFSC SABR0000001, 57A SABRRUMM12, 58A SABRINDD).
+- Rule (`js/bank-rules.js`, tested in `tests/bank-rules.test.js`): a document is "Russian" when the destination port (typed text wins over the picker) or, on quotations, the Buyer Country says Russia / Russian Federation / Россия.
+  - Russian → only Sberbank selectable; auto-switched with a toast and a note under the select.
+  - Not Russian → Sberbank disabled; switched back to Currency Cloud if it was selected.
+- Re-checked on port pick/clear/typing, buyer-country typing, doc-type switch, draft load, and once more in `makePDF` (blocks the print if it had to change the bank).
+
+**Decisions**
+- Detection is by country name, not port code — manual port text has no code. Cyrillic is covered; transliterations other than "Russia/Russian Federation" are not.
+- Client-side only, same as other form rules; bank details aren't stored per record in Supabase.
+
 ## 2026-11-25 — Goods amount + port picker fixes
 
 **Done**
