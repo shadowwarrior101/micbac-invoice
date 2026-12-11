@@ -9,7 +9,7 @@
 - Re-checked on port pick/clear/typing, buyer-country typing, doc-type switch, draft load, and once more in `makePDF` (blocks the print if it had to change the bank).
 
 **Decisions**
-- Detection: the country name, a list of Russian ports/cargo cities (Novorossiysk, St. Petersburg, Ust-Luga, Vladivostok, Vostochny, Moscow… incl. common spellings and Cyrillic), or a typed RU UN/LOCODE (e.g. RUVVO). A port missing from `RUSSIA_NAMES` still needs "Russia" typed. Known false positive: St. Petersburg, Florida.
+- Detection: the country name, a list of Russian ports/cargo cities (Novorossiysk, St. Petersburg, Ust-Luga, Vladivostok, Vostochny, Kozmino, Moscow… incl. common spellings and Cyrillic), or a typed RU UN/LOCODE (e.g. RUVVO). A port missing from `RUSSIA_NAMES` still needs "Russia" typed. Known false positive: St. Petersburg, Florida.
 - Client-side only, same as other form rules; bank details aren't stored per record in Supabase.
 
 ## 2026-11-25 — Goods amount + port picker fixes

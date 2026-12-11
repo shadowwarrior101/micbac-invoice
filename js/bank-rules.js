@@ -20,7 +20,7 @@
     // Arctic
     "murmansk", "arkhangelsk", "archangelsk",
     // Far East
-    "vladivostok", "vostochny", "vostochnyy", "nakhodka", "vanino",
+    "vladivostok", "vostochny", "vostochnyy", "kozmino", "nakhodka", "vanino",
     "korsakov", "magadan", "petropavlovsk kamchatsky", "petropavlovsk kamchatskiy",
     // Inland cargo destinations often written as the "port"
     "moscow", "moskva",

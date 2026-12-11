@@ -21,7 +21,7 @@ test('quotation buyer country', () => {
 
 test('Russian port names typed without the country', () => {
   for (const p of ['Novorossiysk', 'NOVOROSSIISK PORT', 'St. Petersburg', 'Saint-Petersburg',
-    'Ust-Luga', 'Vladivostok', 'Vostochny port', 'Rostov-on-Don', 'Kaliningrad',
+    'Ust-Luga', 'Vladivostok', 'Vostochny port', 'Vostochnyy', 'Kozmino', 'KOZMINO PORT', 'Rostov-on-Don', 'Kaliningrad',
     'Moscow (Vorsino)', 'Петропавловск', 'Владивосток', 'Petropavlovsk-Kamchatsky']) {
     const want = p !== 'Петропавловск'; // not in the list (Petropavl is also in Kazakhstan)
     assert.equal(isRussia({ podManual: p }), want, p);
