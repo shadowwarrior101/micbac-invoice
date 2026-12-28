@@ -79,5 +79,16 @@ end $$;
 select pg_temp.want('MB001', pg_temp.upd($$pod = 'Murmansk'$$, $$doc_no = 'B/2/26-27'$$), 'update port');
 select pg_temp.want('MB002', pg_temp.upd($$doc_no = 'N/1/26-27', doc_type = 'quotation'$$, $$doc_no = 'B/2/26-27'$$), 'update number');
 select pg_temp.want('ok',    pg_temp.upd($$items = 3$$, $$doc_no = 'N/3/26-27' and party_name = 'First Co'$$), 'unrelated edit of an old row');
+
+-- A skipped number stays skipped after it is re-issued.
+select pg_temp.want('ok', pg_temp.save(:ops,'proforma','MIPLWB/PI/003/26-27','Acme','X','dbs'), 'proforma 003');
+select pg_temp.want('ok', pg_temp.save(:ops,'proforma','MIPLWB/PI/1203/26-27','Acme','X','dbs'), 'proforma 1203');
+select set_config('request.jwt.claims', '{"email":"exports@micbacindia.com"}', false);
+select pg_temp.want('1203', public.invoice_max_seq('proforma','MIPLWB/PI/','26-27')::text, 'before the skip');
+select set_config('request.jwt.claims', '', false);
+update public.invoice_documents set exclude_from_numbering = true where doc_no = 'MIPLWB/PI/1203/26-27';
+select pg_temp.want('ok', pg_temp.save(:ops,'proforma','MIPLWB/PI/1203/26-27','Acme','X','dbs'), 'proforma 1203 re-issued');
+select set_config('request.jwt.claims', '{"email":"exports@micbacindia.com"}', false);
+select pg_temp.want('3', public.invoice_max_seq('proforma','MIPLWB/PI/','26-27')::text, 'after skip and re-issue');
 \o
 \echo 'all database checks passed'

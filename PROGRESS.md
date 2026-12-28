@@ -10,6 +10,8 @@ tab opened before the deploy (the rule only ran in the browser). Quotation numbe
   - `MB001`: Russian destination (or quotation Buyer Country) must use Sberbank; Sberbank only for those.
   - `MB002`: a number already used for one customer is refused for a different one. Same customer (ignoring case and
     punctuation, or with words added at the end) can be re-issued freely.
+- `20261228131509_skip_proforma_1203`: proforma 1203 no longer counts, so the next is PI/004. `invoice_max_seq` now
+  skips a number if any of its rows is flagged `exclude_from_numbering`, so re-issuing it doesn't undo the skip.
 - `makePDF` now saves first and only opens the document if the save is accepted. Also blocks when offline.
   On a number clash it offers the next free number.
 - Deleting a record clears its "already saved" mark, so printing it again records it again.
