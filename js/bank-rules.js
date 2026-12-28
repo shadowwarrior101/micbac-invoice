@@ -9,6 +9,8 @@
   // by norm() below (lower-case, punctuation → single spaces), so "St.
   // Petersburg", "Ust-Luga" and "Rostov-on-Don" all match. Matched as whole
   // words: "Prussia", "Azovstal" or "Rostock" don't count.
+  // The database checks the same list on save (invoice_mentions_russia() in
+  // supabase/migrations): adding a name here needs a migration too.
   const RUSSIA_NAMES = [
     "russia", "russian federation", "россия", "российская федерация",
     // Black Sea / Azov / Caspian
@@ -56,7 +58,7 @@
     return russia ? [RUSSIA_BANK] : allKeys.filter((k) => k !== RUSSIA_BANK);
   }
 
-  const api = { isRussia, allowedBanks, RUSSIA_BANK };
+  const api = { isRussia, allowedBanks, RUSSIA_BANK, RUSSIA_NAMES };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.BankRules = api;
 })(this);

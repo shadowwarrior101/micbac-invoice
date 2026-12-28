@@ -100,7 +100,13 @@
       items: rec.items || 0,
       data: draft,
     });
-    if (error) fail("Could not save record", error);
+    if (error) {
+      // Refused by invoice_documents_check(): the message is written for the user.
+      if (error.code === "MB001" || error.code === "MB002") {
+        throw Object.assign(new Error(error.message), { code: error.code });
+      }
+      fail("Could not save record", error);
+    }
   }
 
   // RLS lets only the creator delete; returns how many rows were removed.

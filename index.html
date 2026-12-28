@@ -8,10 +8,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="js/amount-words.js"></script>
 <script src="js/quantities.js"></script>
-<script src="js/bank-rules.js?v=3"></script><!-- bump ?v= when this file changes -->
+<script src="js/bank-rules.js?v=4"></script><!-- bump ?v= when this file changes -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="js/config.js"></script>
-<script src="js/doc-store.js"></script>
+<script src="js/doc-store.js?v=2"></script><!-- bump ?v= when this file changes -->
 <style>
 :root{
   --org:#C8F23A;--lorg:#EEF6CE;--morg:#C2CE9B;--dorg:#5E7A0A;
@@ -966,7 +966,10 @@ function toast(msg, type) {
   el.style.background = type==="err"?"#DC2626":"#1a237e";
   document.getElementById("tIco").textContent = type==="err"?"✕":"✓";
   document.getElementById("tMsg").textContent = msg;
-  el.classList.add("show"); setTimeout(()=>el.classList.remove("show"),3000);
+  // Longer messages stay up longer; a new toast restarts the clock.
+  clearTimeout(toast.timer);
+  el.classList.add("show");
+  toast.timer = setTimeout(()=>el.classList.remove("show"), Math.max(3000, String(msg).length*70));
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -1410,6 +1413,11 @@ function fallbackInvoiceNo(series) {
   const seq = m && m[1] === prefix && m[3] === fy ? parseInt(m[2], 10) + 1 : 1;
   return prefix + String(seq).padStart(3, '0') + '/' + fy;
 }
+async function nextNumber(series) {
+  const prefix = NUMBER_PREFIX[series], fy = getCurrentFY();
+  const max = await DocStore.maxSeq(series, prefix, fy);
+  return prefix + String(max + 1).padStart(3, '0') + '/' + fy;
+}
 let _autoNo = '';   // the number we last filled in automatically
 // localStorage only tracks "last number issued by this browser" — across
 // devices that drifts out of sync and produces duplicate invoice numbers.
@@ -1424,9 +1432,7 @@ function autoInvoiceNumber(force) {
   const fallback = fallbackInvoiceNo(series);
   el.value = _autoNo = fallback;
   if (!DocStore.me()) return;   // not signed in yet; startAuth() calls us again
-  const prefix = NUMBER_PREFIX[series], fy = getCurrentFY();
-  DocStore.maxSeq(series, prefix, fy).then(max => {
-    const next = prefix + String(max + 1).padStart(3, '0') + '/' + fy;
+  nextNumber(series).then(next => {
     if (el.value === fallback) el.value = _autoNo = next;
   }).catch(e => console.warn('next number lookup failed, using local fallback:', e));
 }
@@ -2225,7 +2231,9 @@ function markSaved(key, fp) {
   localStorage.setItem(SAVED_FP_KEY, JSON.stringify(fps));
 }
 
-function saveInvoiceRecord() {
+// Resolves once the document is recorded (or already was); rejects if the
+// database refuses it, in which case no PDF may be produced.
+async function saveInvoiceRecord() {
   if (docType === 'letter') return;
   const draft = getDraftData(false);
   const draftJson = JSON.stringify(draft);
@@ -2242,12 +2250,9 @@ function saveInvoiceRecord() {
     pod: getPort('pod') || gr('pod') || '',
     items: goodsRows.length,
   };
-  if (!rec.invNo && !rec.buyer) return;
-  markSaved(key, fp);                       // before the request, so a double-click can't insert twice
-  DocStore.insert(rec, draft).catch(e => {
-    markSaved(key, undefined);
-    toast('Not recorded: ' + e.message, 'err');
-  });
+  if (!rec.invNo) throw new Error('Enter a document number first');
+  await DocStore.insert(rec, draft);        // makePDF() ignores clicks while this runs
+  markSaved(key, fp);
 }
 
 function renderRecordsTable(recs) {
@@ -2312,7 +2317,9 @@ function loadRecordToForm(id) {
   try {
     restoreDraft(JSON.parse(r.draftJson));
     // It's already recorded — reprinting it unchanged shouldn't add a row.
-    markSaved(recordKey(), hashStr(JSON.stringify(getDraftData(false))));
+    // Unless loading it switched the bank (records older than the Sberbank rule).
+    const d = getDraftData(false);
+    if (d.bankAccount === JSON.parse(r.draftJson).bankAccount) markSaved(recordKey(), hashStr(JSON.stringify(d)));
     closeRecords();
     go(0);
     toast('Loaded '+(r.invNo||'record')+' into the form','ok');
@@ -2324,6 +2331,7 @@ async function deleteRecord(id) {
   if (!r || !confirm('Delete record ' + (r.invNo || '') + '? This cannot be undone.')) return;
   try {
     if (!await DocStore.remove(id)) { toast('Only the person who created a record can delete it', 'err'); return; }
+    markSaved(r.docType + '|' + r.invNo, undefined);   // printing it again must record it again
     _cachedRecords = _cachedRecords.filter(x => String(x.id) !== String(id));
     renderRecordsTable(_cachedRecords);
   } catch (e) { toast(e.message, 'err'); }
@@ -2336,6 +2344,7 @@ async function clearAllRecords() {
   if (!confirm('Delete all ' + mine + ' record(s) you created? Other people\'s records are kept. This cannot be undone.')) return;
   try {
     await DocStore.removeAllMine();
+    localStorage.removeItem(SAVED_FP_KEY);
     _cachedRecords = _cachedRecords.filter(r => !r.mine);
     renderRecordsTable(_cachedRecords);
   } catch (e) { toast(e.message, 'err'); }
@@ -2458,30 +2467,60 @@ function makePDF(gmailUrl) {
     finally { if(ltrBtn){ltrBtn.disabled=false;ltrBtn.textContent="⇓ Download Letter PDF";} }
     return;
   }
+  issueDocument(gmailUrl);
+}
+
+// Records the document, then opens it for printing. The database has the last
+// word: if it refuses the save (wrong bank, number taken by another customer)
+// or can't be reached, no PDF is produced.
+let _issuing = false;
+async function issueDocument(gmailUrl) {
+  if (_issuing) return;
+  // Opened before any waiting, or browsers treat it as an unwanted pop-up.
+  const win = window.open('', '_blank');
+  if (!win) { toast("Pop-up blocked — allow pop-ups for this site, then try again", "err"); return; }
+  _issuing = true;
   const btn = document.getElementById("genBtn");
   btn.disabled = true; btn.textContent = "⏳ Generating PDF...";
-  setTimeout(() => {
-    try {
-      saveInvoiceRecord();
-      const invNo=(document.getElementById("invNo")?.value||"").trim().toUpperCase();
-      if(invNo) localStorage.setItem(lastNoKey(numberSeries()),invNo);
-      let html=docType==='quotation'?buildQuotationHTML():buildHTMLDoc();
-        if(gmailUrl) html=html.replace('<div class="tb-actions">',
-          '<div class="tb-actions"><a class="tb-btn" href="'+esc(gmailUrl)+'" target="_blank" rel="noopener">\u2709 Open Gmail draft</a>');
-        const blob=new Blob([html],{type:'text/html;charset=utf-8'});
-        const url=URL.createObjectURL(blob);
-        const win=window.open(url,'_blank');
-        if(win) win.addEventListener('load',()=>setTimeout(()=>win.print(),900));
-        toast(gmailUrl?"Save the PDF, then click \u201cOpen Gmail draft\u201d in the document window to attach it"
-                      :"Print window opening — choose Save as PDF","ok");
-        setTimeout(()=>URL.revokeObjectURL(url),30000);
-    } catch(e) {
-      console.error(e); toast("Error: "+e.message,"err");
-    } finally {
-      btn.disabled=false;
-      btn.textContent=genBtnLabel();
-    }
-  }, 100);
+  try {
+    win.document.write('<title>Saving…</title><p style="font:16px sans-serif;padding:40px">Saving the document…</p>');
+    win.document.close();
+    // Built first, so an edit made while saving can't end up in the PDF only.
+    let html = docType==='quotation' ? buildQuotationHTML() : buildHTMLDoc();
+    if (gmailUrl) html = html.replace('<div class="tb-actions">',
+      '<div class="tb-actions"><a class="tb-btn" href="'+esc(gmailUrl)+'" target="_blank" rel="noopener">\u2709 Open Gmail draft</a>');
+    const series = numberSeries(), invNo = (document.getElementById("invNo")?.value||"").trim().toUpperCase();
+    await saveInvoiceRecord();
+    if (invNo) localStorage.setItem(lastNoKey(series), invNo);
+    if (win.closed) { toast("Saved, but the document window was closed — generate again to print", "err"); return; }
+    win.document.open(); win.document.write(html); win.document.close();
+    const print = () => setTimeout(() => { if (!win.closed) win.print(); }, 900);
+    if (win.document.readyState === 'complete') print(); else win.addEventListener('load', print, {once:true});
+    toast(gmailUrl ? "Save the PDF, then click \u201cOpen Gmail draft\u201d in the document window to attach it"
+                   : "Print window opening — choose Save as PDF", "ok");
+  } catch(e) {
+    console.error(e);
+    win.close();
+    if (e.code === 'MB002') await offerNextNumber(e.message);
+    else if (e.code === 'MB001') toast(e.message + " — no PDF was made. Refresh the page and try again", "err");
+    else toast("No PDF was made: " + e.message, "err");
+  } finally {
+    _issuing = false;
+    btn.disabled = false;
+    btn.textContent = genBtnLabel();
+  }
+}
+
+// The number belongs to another customer: offer the next free one.
+async function offerNextNumber(reason) {
+  let next = '';
+  try { next = await nextNumber(numberSeries()); } catch(e) { console.warn('next number lookup failed:', e); }
+  if (next && confirm(reason + ".\n\nNo PDF was made. Use " + next + " instead?\n\n"
+      + "(Only correcting this customer's name? Cancel, delete the old record in Records, then generate again.)")) {
+    document.getElementById("invNo").value = _autoNo = next;
+    if (step === 3) buildSummary();
+    toast("Number changed to " + next + " — generate again", "ok");
+  } else toast(reason + " — no PDF was made", "err");
 }
 </script>
 

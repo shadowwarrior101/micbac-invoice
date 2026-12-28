@@ -1,5 +1,29 @@
 # PROGRESS
 
+## 2026-12-28 — Bank and number rules enforced in the database
+
+**Why:** a Russian proforma was saved with a non-Sberbank account after the 12-11 rule went live, most likely from a
+tab opened before the deploy (the rule only ran in the browser). Quotation numbers were also being reused across customers.
+
+**Done** (migration NOT YET APPLIED to the live project; site change not yet on `main`)
+- `20261228140000_bank_and_number_checks`: trigger `invoice_documents_check` on insert/update.
+  - `MB001`: Russian destination (or quotation Buyer Country) must use Sberbank; Sberbank only for those.
+  - `MB002`: a number already used for one customer is refused for a different one. Same customer (ignoring case and
+    punctuation, or with words added at the end) can be re-issued freely.
+- `makePDF` now saves first and only opens the document if the save is accepted. Also blocks when offline.
+  On a number clash it offers the next free number.
+- Deleting a record clears its "already saved" mark, so printing it again records it again.
+- Tests: `node --test` (includes a check that the SQL and JS port lists match) and `tests/db/run.sh` (local Postgres).
+
+**Decisions**
+- Existing rows are untouched; numbers that already have several customers stay usable by those customers.
+- SQL editor / imports (no JWT) are exempt.
+- Adding a port to `RUSSIA_NAMES` now also needs a migration redefining `invoice_mentions_russia()`.
+
+**Rollout:** deploy the site first, then apply the migration, then have everyone refresh once. A tab still running the
+old code shows "Not recorded" on a refusal but still prints.
+**Undo:** `drop trigger invoice_documents_check on public.invoice_documents;`
+
 ## 2026-12-11 — Sberbank account, Russia-only
 
 - New bank option **Sberbank** (acct 40000356000000109100, IFSC SABR0000001, 57A SABRRUMM12, 58A SABRINDD).
@@ -69,7 +93,7 @@ other user sees everything (including exports' records). Works the same as befor
   https://shadowwarrior101.github.io/micbac-invoice/ (GitHub username changed from anupaminnit; remote updated).
 
 **Pending**
-- Invite exports@micbacindia.com in Supabase Auth (redirect URL is done).
+- ~~Invite exports@micbacindia.com~~ done; in daily use.
 - After import: undeploy the Apps Script web app (its public token still allows reading/wiping the Sheet).
 - Logged-in UI not yet checked in a browser.
 

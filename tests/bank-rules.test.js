@@ -49,3 +49,15 @@ test('allowed banks', () => {
   assert.deepEqual(allowedBanks(true, all), ['sberbank']);
   assert.deepEqual(allowedBanks(false, all), ['currency_cloud', 'dbs', 'yes_bank']);
 });
+
+// The database re-checks the bank on save with its own copy of the port list.
+test('the database port list matches RUSSIA_NAMES', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const { RUSSIA_NAMES } = require('../js/bank-rules.js');
+  const dir = path.join(__dirname, '../supabase/migrations');
+  // The newest migration that (re)defines the list is the one in force.
+  const sql = fs.readdirSync(dir).sort().map((f) => fs.readFileSync(path.join(dir, f), 'utf8'))
+    .filter((s) => s.includes('-- RUSSIA_NAMES start')).pop();
+  const block = sql.split('-- RUSSIA_NAMES start')[1].split('-- RUSSIA_NAMES end')[0];
+  assert.deepEqual([...block.matchAll(/'([^']+)'/g)].map((m) => m[1]), RUSSIA_NAMES);
+});
