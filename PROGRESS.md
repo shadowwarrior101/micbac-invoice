@@ -1,5 +1,16 @@
 # PROGRESS
 
+## 2026-12-28 — Documents fit one page; commercial invoice print fix
+
+**Done**
+- `fitSheets()`: each printed sheet (quotation, proforma, invoice, packing list) that is too tall gets tighter spacing, then
+  smaller text (never below 80%), so it fits one page. About 5–7 items fit; longer ones keep full size and break cleanly
+  (heading repeated, no row split, page margins kept). Short documents are unchanged. The preview uses the same fit.
+- Fits US Letter height (279mm), not A4: "Microsoft Print to PDF" ignored the A4 setting and printed on Letter.
+- Fixed a regression from the save-first release earlier the same day: the document was written into the open window with
+  `document.write()`, where its scripts stalled, so commercial invoices didn't open the print dialog and "Show Packing
+  List" did nothing. The window now navigates to a blob URL and the document opens the print dialog itself.
+
 ## 2026-12-28 — Bank and number rules enforced in the database
 
 **Why:** a Russian proforma was saved with a non-Sberbank account after the 12-11 rule went live, most likely from a
