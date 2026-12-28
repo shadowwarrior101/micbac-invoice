@@ -5,8 +5,8 @@
 **Why:** a Russian proforma was saved with a non-Sberbank account after the 12-11 rule went live, most likely from a
 tab opened before the deploy (the rule only ran in the browser). Quotation numbers were also being reused across customers.
 
-**Done** (migration NOT YET APPLIED to the live project; site change not yet on `main`)
-- `20261228140000_bank_and_number_checks`: trigger `invoice_documents_check` on insert/update.
+**Done** (live since 2026-12-28: site deployed, then migration applied)
+- `20261228131310_bank_and_number_checks`: trigger `invoice_documents_check` on insert/update.
   - `MB001`: Russian destination (or quotation Buyer Country) must use Sberbank; Sberbank only for those.
   - `MB002`: a number already used for one customer is refused for a different one. Same customer (ignoring case and
     punctuation, or with words added at the end) can be re-issued freely.
@@ -20,8 +20,8 @@ tab opened before the deploy (the rule only ran in the browser). Quotation numbe
 - SQL editor / imports (no JWT) are exempt.
 - Adding a port to `RUSSIA_NAMES` now also needs a migration redefining `invoice_mentions_russia()`.
 
-**Rollout:** deploy the site first, then apply the migration, then have everyone refresh once. A tab still running the
-old code shows "Not recorded" on a refusal but still prints.
+**Rollout:** checked on the live DB with simulated ops@/exports@ saves in a rolled-back block (8/8 as expected).
+Everyone must refresh once: a tab still running the old code shows "Not recorded" on a refusal but still prints.
 **Undo:** `drop trigger invoice_documents_check on public.invoice_documents;`
 
 ## 2026-12-11 — Sberbank account, Russia-only
